@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>リアル大嵐 - 大阪市全駅サバイバル</title>
+  <style>
+    :root {
+      --primary: #ff5722;
+      --secondary: #2196f3;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #222222;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 60px; }
+    header {
+      background: #1a1a2e; color: #fff; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 100;
+    }
+    header h1 { margin: 0; font-size: 1.05rem; }
+    .mode-badge {
+      background: var(--secondary); padding: 5px 10px; border-radius: 12px;
+      font-size: 0.8rem; cursor: pointer; border: none; color: #fff; font-weight: bold;
+    }
+    .mode-badge.admin { background: #e91e63; }
+    .container { max-width: 600px; margin: 0 auto; padding: 16px; }
+    .card {
+      background: var(--card); border-radius: 12px; padding: 18px;
+      margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .hidden { display: none !important; }
+    input[type="text"], input[type="password"], input[type="datetime-local"] {
+      width: 100%; padding: 12px; margin: 8px 0 14px; border: 1px solid #ccc;
+      border-radius: 8px; font-size: 1rem;
+    }
+    button {
+      width: 100%; padding: 12px; border: none; border-radius: 8px;
+      font-size: 1rem; font-weight: bold; cursor: pointer; transition: 0.2s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-secondary { background: var(--secondary); color: #fff; }
+    .btn-success { background: #2e7d32; color: #fff; }
+    .btn-purple { background: #7b1fa2; color: #fff; }
+    .btn-danger { background: #d32f2f; color: #fff; }
+    .btn-outline { background: transparent; border: 2px solid #888; color: #555; margin-top: 8px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* タイマー表示 */
+    .timer-box {
+      text-align: center; background: #1a1a2e; color: #00e676;
+      padding: 16px; border-radius: 12px; margin-bottom: 16px;
+    }
+    .timer-box .label { font-size: 0.85rem; color: #ccc; }
+    .timer-box .time { font-size: 2.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+    /* 駅グリッド */
+    .station-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+    }
+    .station-card {
+      border: 2px solid var(--primary); border-radius: 10px; padding: 14px;
+      text-align: center; background: #fff8f6; transition: 0.3s;
+    }
+    .station-card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+    .station-card .status { font-size: 0.8rem; font-weight: bold; color: var(--primary); }
+    .station-card.claimed {
+      filter: grayscale(100%);
+      opacity: 0.55;
+      border-color: #999;
+      background: #e0e0e0;
+    }
+    .station-card.claimed .status { color: #333; }
+
+    /* トースト通知 */
+    #toast {
+      position: fixed; top: 70px; left: 50%; transform: translateX(-50%);
+      background: #323232; color: #fff; padding: 12px 20px; border-radius: 24px;
+      font-size: 0.9rem; z-index: 999; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      opacity: 0; pointer-events: none; transition: opacity 0.3s; width: 90%; max-width: 450px; text-align: center;
+    }
+    #toast.show { opacity: 1; }
+    .player-pill {
+      display: inline-block; background: #e3f2fd; color: #0d47a1;
+      padding: 4px 10px; border-radius: 16px; margin: 4px; font-size: 0.85rem;
+    }
+    .player-pill.safe { background: #e8f5e9; color: #1b5e20; }
+    .schedule-banner {
+      background: #fff3e0; border: 1px solid #ffb74d; padding: 12px;
+      border-radius: 8px; margin: 12px 0; text-align: center;
+    }
+    .test-badge {
+      background: #7b1fa2; color: #fff; padding: 4px 10px; border-radius: 6px;
+      font-size: 0.8rem; font-weight: bold; display: inline-block; margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🌪️ 大阪市リアル大嵐</h1>
+  <button id="modeSwitchBtn" class="mode-badge" onclick="toggleModeRequest()">プレイヤーモード</button>
+</header>
+
+<div id="toast">画面が更新されました</div>
+
+<div class="container">
+
+  <!-- 1. サイト入室パスワード画面 -->
+  <div id="gateScreen" class="card">
+    <h2>🔒 アクセス認証</h2>
+    <p>ゲームに参加するにはサイトパスワードを入力してください。</p>
+    <input type="password" id="sitePasswordInput" placeholder="サイトパスワード" />
+    <button class="btn-primary" onclick="checkSitePassword()">入室する</button>
+  </div>
+
+  <!-- 2. プレイヤー登録画面 -->
+  <div id="registerScreen" class="card hidden">
+    <h2>👤 プレイヤー登録</h2>
+    <p>ゲーム内で表示するあなたの名前を入力してください。</p>
+    <input type="text" id="playerNameInput" placeholder="例：たなか" maxlength="12" />
+    <button class="btn-primary" onclick="registerPlayer()">参加登録して待機する</button>
+  </div>
+
+  <!-- 3. 管理者パネル（管理者モード時のみ表示） -->
+  <div id="adminPanel" class="card hidden" style="border: 2px solid #e91e63;">
+    <h2>🛠️ 管理者コントロール</h2>
+    <p>現在の参加者数: <strong id="adminPlayerCount">0</strong>人（収録駅数: 177駅）</p>
+    <div id="adminPlayerList" style="margin-bottom: 12px;"></div>
+    
+    <hr style="border:0; border-top:1px solid #eee; margin:14px 0;">
+    <h3>🚀 本番ゲーム開始設定</h3>
+    <button class="btn-primary" onclick="adminStartInitialRound(false, false)">
+      今すぐ本番開始（参加者-1駅＆60分タイマー）
+    </button>
+
+    <div style="margin-top: 14px; background: #fce4ec; padding: 12px; border-radius: 8px;">
+      <label style="font-size:0.9rem; font-weight:bold;">⏰ 開始日時を予約する</label>
+      <input type="datetime-local" id="scheduleDateTimeInput" />
+      <button class="btn-secondary" onclick="adminSetSchedule()">この日時で開始予約をセット</button>
+      <button id="cancelScheduleBtn" class="btn-outline hidden" onclick="adminCancelSchedule()">予約を取り消す</button>
+    </div>
+
+    <hr style="border:0; border-top:1px solid #eee; margin:14px 0;">
+    <!-- テストモード制御エリア -->
+    <div style="background: #f3e5f5; border: 2px solid #7b1fa2; padding: 14px; border-radius: 10px;">
+      <span class="test-badge">🧪 テストモード（34.797798, 135.488602）</span>
+      <p style="font-size:0.85rem; margin: 4px 0 10px;">
+        指定座標の500m圏内に仮想駅を配置し、ダミー参加者3名を追加して一連の流れを再現します。
+      </p>
+      <button class="btn-purple" onclick="adminStartTestMode()">
+        ① テストモード開始（ダミー追加＆周辺駅で即スタート）
+      </button>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
+        <button class="btn-secondary" style="font-size:0.85rem; padding:10px;" onclick="testSimulateDummyClaim()">
+          ② ダミー1人に駅確保させる
+        </button>
+        <button class="btn-secondary" style="font-size:0.85rem; padding:10px;" onclick="testShortenTimer()">
+          ③ タイマーを残り10秒にする
+        </button>
+      </div>
+      <button class="btn-success" style="margin-top: 8px; font-size:0.85rem; padding:10px;" onclick="testSimulateDummyVotes()">
+        ④ ダミー全員にお題投票させる（ランダム賛否）
+      </button>
+    </div>
+
+    <hr style="border:0; border-top:1px solid #eee; margin:14px 0;">
+    <h3>⚙️ 進行補助</h3>
+    <button class="btn-secondary" onclick="adminForceTimeUp()">
+      強制タイムアップ（60分経過処理を実行）
+    </button>
+    <button class="btn-danger" style="margin-top:8px;" onclick="adminResetGame()">
+      ⚠️ ゲームデータを完全リセット
+    </button>
+  </div>
+
+  <!-- 4. メインゲーム画面 -->
+  <div id="gameArea" class="hidden">
+
+    <!-- テストモード中バナー -->
+    <div id="testModeBanner" class="card hidden" style="background:#f3e5f5; border:2px solid #7b1fa2; padding:12px;">
+      <div style="font-weight:bold; color:#4a148c; font-size:0.9rem;">
+        🧪 テストモード稼働中（基準座標: 34.797798, 135.488602）
+      </div>
+      <div style="font-size:0.8rem; color:#555; margin-top:4px;">
+        画面遷移通知・駅確保グレースケール・公開抽選・お題投票の一連動作を検証できます。
+      </div>
+    </div>
+
+    <!-- 通知有効化バー -->
+    <div id="notifBanner" class="card" style="background:#e8f5e9; padding:12px; display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:0.85rem;">🔔 画面切替の通知・音を受け取る</span>
+      <button class="btn-success" style="width:auto; padding:6px 12px; font-size:0.85rem;" onclick="enableNotificationsAndAudio()">通知ON</button>
+    </div>
+
+    <!-- タイマー -->
+    <div id="timerContainer" class="timer-box hidden">
+      <div class="label">残り制限時間（60分）</div>
+      <div class="time" id="timerDisplay">60:00</div>
+    </div>
+
+    <!-- フェーズ：待機中 -->
+    <div id="phaseLobby" class="card">
+      <h2>⏳ 開始待機中</h2>
+      <div id="scheduleInfoBox" class="schedule-banner hidden">
+        <div style="font-size:0.85rem; color:#e65100; font-weight:bold;">📅 開始予約が設定されています</div>
+        <div id="scheduledTimeText" style="font-size:1.1rem; font-weight:bold; margin:4px 0;"></div>
+        <div id="scheduleCountdownText" style="font-size:0.9rem; color:#d84315;"></div>
+      </div>
+      <p id="lobbyDefaultMsg">管理者がゲームを開始するまでお待ちください。</p>
+      <div id="lobbyPlayers"></div>
+    </div>
+
+    <!-- フェーズ：駅移動＆GPS認証 -->
+    <div id="phaseMoving" class="card hidden">
+      <h2>🚉 指定された駅へ向かえ！</h2>
+      <p style="font-size:0.9rem; color:#555;">
+        表示された駅の<strong>半径500m以内</strong>に到着したら「現在地で認証」を押してください（1駅1人まで）。
+      </p>
+      <div id="stationList" class="station-grid" style="margin: 14px 0;"></div>
+      
+      <button id="gpsCheckInBtn" class="btn-primary" onclick="verifyLocationAndClaim(false)">
+        📍 現在地で駅を認証する（誤差500m以内）
+      </button>
+
+      <!-- テストモード専用の仮想GPSボタン -->
+      <button id="testMockGpsBtn" class="btn-purple hidden" style="margin-top:8px;" onclick="verifyLocationAndClaim(true)">
+        🧪 [テスト用] 座標(34.797798, 135.488602)で認証する
+      </button>
+
+      <p id="gpsStatusMsg" style="font-size:0.85rem; margin-top:8px; color:#d32f2f;"></p>
+    </div>
+
+    <!-- フェーズ：公開抽選・お題入力 -->
+    <div id="phaseTopicInput" class="card hidden">
+      <h2>😱 鬼（お題作成者）決定！</h2>
+      <p id="lotteryInfoText" style="font-weight:bold; color:#d32f2f;"></p>
+      
+      <div id="topicFormBox" class="hidden">
+        <p>あなたが今回のお題を出す人です！全員に当てはまりそうなお題を入力してください。</p>
+        <input type="text" id="topicInput" placeholder="例：今日朝ごはんを食べた人！" maxlength="50" />
+        <button class="btn-primary" onclick="submitTopic()">お題を決定して全員に送信</button>
+      </div>
+
+      <div id="topicWaitingBox" class="hidden">
+        <p>現在、<strong id="oniNameDisplay"></strong> さんがお題を入力しています…</p>
+        <button id="testAutoTopicBtn" class="btn-purple hidden" style="margin-top:10px;" onclick="testSubmitDummyTopic()">
+          🧪 [テスト用] ダミーの鬼にお題を入力させる
+        </button>
+      </div>
+    </div>
+
+    <!-- フェーズ：お題回答 -->
+    <div id="phaseVote" class="card hidden">
+      <h2>📢 大嵐お題判定</h2>
+      <div style="background:#fff3e0; padding:14px; border-radius:8px; margin:12px 0; border-left:4px solid #ff9800;">
+        <div style="font-size:0.8rem; color:#666;">お題：</div>
+        <div id="currentTopicText" style="font-size:1.3rem; font-weight:bold;"></div>
+      </div>
+
+      <div id="voteButtonsBox">
+        <p>このお題に当てはまりますか？</p>
+        <button class="btn-primary" onclick="submitVote(true)">⭕ 当てはまる</button>
+        <button class="btn-outline" onclick="submitVote(false)">❌ 当てはまらない</button>
+      </div>
+
+      <div id="voteWaitingBox" class="hidden">
+        <p>回答を送信しました。他のプレイヤーの回答を待っています…</p>
+        <p id="voteProgressText"></p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+
+<script>
+  // ==========================================
+  // 1. パスワード・Firebase設定
+  // ==========================================
+  const SITE_PASSWORD = "osaka2026";   // サイト自体に入るパスワード
+  const ADMIN_PASSWORD = "admin999";   // 管理者モードに入るパスワード
+
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyBWkVCdiHkFhyso2Tc6wT32x5vQGbUK44k",
+  authDomain: "osaka-ooarashi.firebaseapp.com",
+  databaseURL: "https://osaka-ooarashi-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "osaka-ooarashi",
+  storageBucket: "osaka-ooarashi.firebasestorage.app",
+  messagingSenderId: "797441133437",
+  appId: "1:797441133437:web:931a3fbbdfb65fd4551a14",
+  measurementId: "G-44W1K0QNG4"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+
+  // ==========================================
+  // 2. 駅データ（本番177駅 ＆ テスト座標34.797798, 135.488602周辺駅）
+  // ==========================================
+  const TEST_CENTER = { lat: 34.797798, lng: 135.488602 };
+
+  // テスト座標から約120m〜380m圏内に配置した仮想テスト駅（すべて500m以内判定対象）
+  const TEST_STATIONS = [
+    { name: "テスト中央駅（約110m）", lat: 34.798798, lng: 135.488602 },
+    { name: "テスト北駅（約220m）",   lat: 34.799798, lng: 135.488602 },
+    { name: "テスト南駅（約180m）",   lat: 34.796198, lng: 135.488602 },
+    { name: "テスト東駅（約270m）",   lat: 34.797798, lng: 135.491502 },
+    { name: "テスト西駅（約320m）",   lat: 34.797798, lng: 135.485102 }
+  ];
+
+  const OSAKA_STATIONS = [
+    // Osaka Metro 御堂筋線
+    { name: "東三国", lat: 34.7411, lng: 135.4988 },
+    { name: "新大阪", lat: 34.7335, lng: 135.5001 },
+    { name: "西中島南方", lat: 34.7267, lng: 135.4989 },
+    { name: "中津", lat: 34.7107, lng: 135.4978 },
+    { name: "梅田", lat: 34.7025, lng: 135.4960 },
+    { name: "淀屋橋", lat: 34.6922, lng: 135.5011 },
+    { name: "本町", lat: 34.6822, lng: 135.4986 },
+    { name: "心斎橋", lat: 34.6750, lng: 135.5003 },
+    { name: "なんば", lat: 34.6655, lng: 135.5009 },
+    { name: "大国町", lat: 34.6558, lng: 135.4978 },
+    { name: "動物園前", lat: 34.6486, lng: 135.5044 },
+    { name: "天王寺", lat: 34.6464, lng: 135.5132 },
+    { name: "昭和町", lat: 34.6336, lng: 135.5172 },
+    { name: "西田辺", lat: 34.6214, lng: 135.5150 },
+    { name: "長居", lat: 34.6083, lng: 135.5139 },
+    { name: "あびこ", lat: 34.5978, lng: 135.5131 },
+    // Osaka Metro 谷町線
+    { name: "太子橋今市", lat: 34.7314, lng: 135.5553 },
+    { name: "千林大宮", lat: 34.7247, lng: 135.5469 },
+    { name: "関目高殿", lat: 34.7169, lng: 135.5414 },
+    { name: "野江内代", lat: 34.7100, lng: 135.5347 },
+    { name: "都島", lat: 34.7089, lng: 135.5275 },
+    { name: "天神橋筋六丁目", lat: 34.7106, lng: 135.5111 },
+    { name: "中崎町", lat: 34.7069, lng: 135.5053 },
+    { name: "東梅田", lat: 34.7008, lng: 135.4997 },
+    { name: "南森町", lat: 34.6975, lng: 135.5111 },
+    { name: "天満橋", lat: 34.6903, lng: 135.5169 },
+    { name: "谷町四丁目", lat: 34.6819, lng: 135.5169 },
+    { name: "谷町六丁目", lat: 34.6744, lng: 135.5169 },
+    { name: "谷町九丁目", lat: 34.6667, lng: 135.5161 },
+    { name: "四天王寺前夕陽ケ丘", lat: 34.6578, lng: 135.5142 },
+    { name: "阿倍野", lat: 34.6419, lng: 135.5125 },
+    { name: "文の里", lat: 34.6356, lng: 135.5186 },
+    { name: "田辺", lat: 34.6272, lng: 135.5250 },
+    { name: "駒川中野", lat: 34.6197, lng: 135.5317 },
+    { name: "平野(Metro)", lat: 34.6194, lng: 135.5489 },
+    { name: "喜連瓜破", lat: 34.6094, lng: 135.5567 },
+    { name: "出戸", lat: 34.6047, lng: 135.5700 },
+    { name: "長原", lat: 34.5975, lng: 135.5789 },
+    // Osaka Metro 四つ橋線
+    { name: "西梅田", lat: 34.6994, lng: 135.4953 },
+    { name: "肥後橋", lat: 34.6906, lng: 135.4969 },
+    { name: "四ツ橋", lat: 34.6747, lng: 135.4967 },
+    { name: "花園町", lat: 34.6458, lng: 135.4958 },
+    { name: "岸里", lat: 34.6356, lng: 135.4947 },
+    { name: "玉出", lat: 34.6253, lng: 135.4922 },
+    { name: "北加賀屋", lat: 34.6194, lng: 135.4808 },
+    { name: "住之江公園", lat: 34.6094, lng: 135.4719 },
+    // Osaka Metro 中央線
+    { name: "夢洲", lat: 34.6514, lng: 135.3886 },
+    { name: "コスモスクエア", lat: 34.6425, lng: 135.4128 },
+    { name: "大阪港", lat: 34.6539, lng: 135.4344 },
+    { name: "朝潮橋", lat: 34.6606, lng: 135.4481 },
+    { name: "弁天町(Metro)", lat: 34.6692, lng: 135.4619 },
+    { name: "九条", lat: 34.6756, lng: 135.4739 },
+    { name: "阿波座", lat: 34.6817, lng: 135.4858 },
+    { name: "堺筋本町", lat: 34.6822, lng: 135.5064 },
+    { name: "森ノ宮(Metro)", lat: 34.6814, lng: 135.5339 },
+    { name: "緑橋", lat: 34.6808, lng: 135.5453 },
+    { name: "深江橋", lat: 34.6800, lng: 135.5586 },
+    // Osaka Metro 千日前線
+    { name: "野田阪神", lat: 34.6942, lng: 135.4744 },
+    { name: "玉川", lat: 34.6889, lng: 135.4797 },
+    { name: "西長堀", lat: 34.6758, lng: 135.4864 },
+    { name: "桜川", lat: 34.6686, lng: 135.4892 },
+    { name: "日本橋", lat: 34.6667, lng: 135.5064 },
+    { name: "鶴橋(Metro)", lat: 34.6653, lng: 135.5303 },
+    { name: "今里", lat: 34.6644, lng: 135.5439 },
+    { name: "新深江", lat: 34.6644, lng: 135.5553 },
+    { name: "小路", lat: 34.6608, lng: 135.5625 },
+    { name: "北巽", lat: 34.6531, lng: 135.5639 },
+    { name: "南巽", lat: 34.6436, lng: 135.5644 },
+    // Osaka Metro 堺筋線
+    { name: "扇町", lat: 34.7031, lng: 135.5111 },
+    { name: "北浜", lat: 34.6914, lng: 135.5064 },
+    { name: "長堀橋", lat: 34.6744, lng: 135.5064 },
+    { name: "恵美須町", lat: 34.6553, lng: 135.5056 },
+    { name: "天下茶屋", lat: 34.6375, lng: 135.4981 },
+    // Osaka Metro 長堀鶴見緑地線
+    { name: "大正(Metro)", lat: 34.6656, lng: 135.4792 },
+    { name: "ドーム前千代崎", lat: 34.6703, lng: 135.4783 },
+    { name: "西大橋", lat: 34.6753, lng: 135.4922 },
+    { name: "松屋町", lat: 34.6744, lng: 135.5114 },
+    { name: "玉造(Metro)", lat: 34.6744, lng: 135.5314 },
+    { name: "大阪ビジネスパーク", lat: 34.6917, lng: 135.5292 },
+    { name: "京橋(Metro)", lat: 34.6967, lng: 135.5342 },
+    { name: "蒲生四丁目", lat: 34.7006, lng: 135.5472 },
+    { name: "今福鶴見", lat: 34.7019, lng: 135.5608 },
+    { name: "横堤", lat: 34.7031, lng: 135.5736 },
+    { name: "鶴見緑地", lat: 34.7097, lng: 135.5811 },
+    // Osaka Metro 今里筋線
+    { name: "井高野", lat: 34.7592, lng: 135.5447 },
+    { name: "瑞光四丁目", lat: 34.7508, lng: 135.5444 },
+    { name: "だいどう豊里", lat: 34.7428, lng: 135.5447 },
+    { name: "清水", lat: 34.7244, lng: 135.5606 },
+    { name: "新森古市", lat: 34.7167, lng: 135.5572 },
+    { name: "関目成育", lat: 34.7128, lng: 135.5469 },
+    { name: "鴫野(Metro)", lat: 34.6931, lng: 135.5447 },
+    // ニュートラム
+    { name: "トレードセンター前", lat: 34.6378, lng: 135.4125 },
+    { name: "中ふ頭", lat: 34.6322, lng: 135.4158 },
+    { name: "ポートタウン西", lat: 34.6289, lng: 135.4239 },
+    { name: "ポートタウン東", lat: 34.6289, lng: 135.4303 },
+    { name: "フェリーターミナル", lat: 34.6231, lng: 135.4353 },
+    { name: "南港東", lat: 34.6161, lng: 135.4414 },
+    { name: "南港口", lat: 34.6119, lng: 135.4519 },
+    { name: "平林", lat: 34.6108, lng: 135.4628 },
+    // JR線
+    { name: "大阪", lat: 34.7025, lng: 135.4960 },
+    { name: "塚本", lat: 34.7128, lng: 135.4689 },
+    { name: "東淀川", lat: 34.7394, lng: 135.5042 },
+    { name: "福島", lat: 34.6972, lng: 135.4867 },
+    { name: "野田", lat: 34.6908, lng: 135.4758 },
+    { name: "西九条", lat: 34.6828, lng: 135.4667 },
+    { name: "弁天町(JR)", lat: 34.6692, lng: 135.4619 },
+    { name: "大正(JR)", lat: 34.6656, lng: 135.4792 },
+    { name: "芦原橋", lat: 34.6589, lng: 135.4886 },
+    { name: "今宮", lat: 34.6542, lng: 135.4928 },
+    { name: "新今宮", lat: 34.6500, lng: 135.5008 },
+    { name: "寺田町", lat: 34.6478, lng: 135.5231 },
+    { name: "桃谷", lat: 34.6583, lng: 135.5278 },
+    { name: "鶴橋(JR)", lat: 34.6653, lng: 135.5303 },
+    { name: "玉造(JR)", lat: 34.6744, lng: 135.5322 },
+    { name: "森ノ宮(JR)", lat: 34.6814, lng: 135.5339 },
+    { name: "大阪城公園", lat: 34.6889, lng: 135.5344 },
+    { name: "桜ノ宮", lat: 34.7050, lng: 135.5203 },
+    { name: "天満", lat: 34.7047, lng: 135.5119 },
+    { name: "加島", lat: 34.7336, lng: 135.4567 },
+    { name: "御幣島", lat: 34.7147, lng: 135.4564 },
+    { name: "海老江", lat: 34.6950, lng: 135.4744 },
+    { name: "新福島", lat: 34.6956, lng: 135.4858 },
+    { name: "北新地", lat: 34.6989, lng: 135.4969 },
+    { name: "大阪天満宮", lat: 34.6972, lng: 135.5125 },
+    { name: "大阪城北詰", lat: 34.6944, lng: 135.5256 },
+    { name: "安治川口", lat: 34.6725, lng: 135.4422 },
+    { name: "ユニバーサルシティ", lat: 34.6678, lng: 135.4383 },
+    { name: "桜島", lat: 34.6625, lng: 135.4317 },
+    { name: "南吹田", lat: 34.7492, lng: 135.5131 },
+    { name: "JR淡路", lat: 34.7408, lng: 135.5186 },
+    { name: "城北公園通", lat: 34.7236, lng: 135.5275 },
+    { name: "JR野江", lat: 34.7081, lng: 135.5389 },
+    { name: "鴫野(JR)", lat: 34.6931, lng: 135.5447 },
+    { name: "放出", lat: 34.6881, lng: 135.5625 },
+    { name: "高井田中央", lat: 34.6789, lng: 135.5731 },
+    { name: "JR河内永和", lat: 34.6644, lng: 135.5728 },
+    { name: "JR俊徳道", lat: 34.6586, lng: 135.5728 },
+    { name: "JR長瀬", lat: 34.6486, lng: 135.5731 },
+    { name: "衣摺加美北", lat: 34.6369, lng: 135.5725 },
+    { name: "新加美", lat: 34.6253, lng: 135.5694 },
+    { name: "久宝寺", lat: 34.6228, lng: 135.5844 },
+    { name: "平野(JR)", lat: 34.6253, lng: 135.5539 },
+    { name: "東部市場前", lat: 34.6386, lng: 135.5347 },
+    { name: "JR難波", lat: 34.6672, lng: 135.4956 },
+    // 京阪線
+    { name: "千林", lat: 34.7239, lng: 135.5542 },
+    { name: "森小路", lat: 34.7186, lng: 135.5497 },
+    { name: "関目", lat: 34.7128, lng: 135.5453 },
+    { name: "野江", lat: 34.7072, lng: 135.5403 },
+    { name: "なにわ橋", lat: 34.6922, lng: 135.5067 },
+    { name: "大江橋", lat: 34.6928, lng: 135.5011 },
+    { name: "渡辺橋", lat: 34.6925, lng: 135.4956 },
+    { name: "中之島", lat: 34.6908, lng: 135.4858 },
+    // 阪急線
+    { name: "大阪梅田(阪急)", lat: 34.7053, lng: 135.4983 },
+    { name: "十三", lat: 34.7197, lng: 135.4831 },
+    { name: "神崎川", lat: 34.7364, lng: 135.4758 },
+    { name: "三国", lat: 34.7397, lng: 135.4883 },
+    { name: "南方", lat: 34.7258, lng: 135.4997 },
+    { name: "崇禅寺", lat: 34.7325, lng: 135.5097 },
+    { name: "淡路", lat: 34.7397, lng: 135.5169 },
+    { name: "柴島", lat: 34.7303, lng: 135.5186 },
+    { name: "下新庄", lat: 34.7492, lng: 135.5236 },
+    { name: "相川", lat: 34.7594, lng: 135.5319 },
+    // 阪神線
+    { name: "大阪梅田(阪神)", lat: 34.7003, lng: 135.4958 },
+    { name: "淀川", lat: 34.6967, lng: 135.4647 },
+    { name: "姫島", lat: 34.7042, lng: 135.4558 },
+    { name: "千船", lat: 34.7103, lng: 135.4439 },
+    { name: "出来島", lat: 34.7147, lng: 135.4306 },
+    { name: "ドーム前", lat: 34.6708, lng: 135.4781 },
+    { name: "大阪難波", lat: 34.6669, lng: 135.4994 },
+    // 近鉄線
+    { name: "近鉄日本橋", lat: 34.6667, lng: 135.5067 },
+    { name: "大阪上本町", lat: 34.6661, lng: 135.5194 },
+    { name: "大阪阿部野橋", lat: 34.6458, lng: 135.5144 },
+    // 阪堺電車
+    { name: "新今宮駅前", lat: 34.6497, lng: 135.5019 },
+    { name: "今池", lat: 34.6458, lng: 135.5017 },
+    { name: "今船", lat: 34.6422, lng: 135.5011 },
+    { name: "松田町", lat: 34.6386, lng: 135.5006 },
+    { name: "北天下茶屋", lat: 34.6353, lng: 135.4997 },
+    { name: "聖天坂", lat: 34.6317, lng: 135.4986 },
+    { name: "天神ノ森", lat: 34.6278, lng: 135.4978 },
+    { name: "東玉出", lat: 34.6242, lng: 135.4969 },
+    { name: "塚西", lat: 34.6203, lng: 135.4964 },
+    { name: "東粉浜", lat: 34.6156, lng: 135.4947 },
+    { name: "住吉", lat: 34.6119, lng: 135.4914 },
+    { name: "住吉鳥居前", lat: 34.6119, lng: 135.4900 },
+    { name: "細井川", lat: 34.6078, lng: 135.4894 },
+    { name: "安立町", lat: 34.6033, lng: 135.4886 },
+    { name: "我孫子道", lat: 34.5978, lng: 135.4878 },
+    { name: "天王寺駅前", lat: 34.6456, lng: 135.5122 },
+    { name: "松虫", lat: 34.6358, lng: 135.5094 },
+    { name: "東天下茶屋", lat: 34.6317, lng: 135.5067 },
+    { name: "北畠", lat: 34.6258, lng: 135.5036 },
+    { name: "姫松", lat: 34.6214, lng: 135.5008 },
+    { name: "帝塚山三丁目", lat: 34.6175, lng: 135.4981 },
+    { name: "帝塚山四丁目", lat: 34.6136, lng: 135.4953 },
+    { name: "神ノ木", lat: 34.6122, lng: 135.4925 },
+    // 南海線
+    { name: "今宮戎", lat: 34.6553, lng: 135.5019 },
+    { name: "萩ノ茶屋", lat: 34.6431, lng: 135.4994 },
+    { name: "岸里玉出", lat: 34.6311, lng: 135.4964 },
+    { name: "帝塚山", lat: 34.6214, lng: 135.4969 },
+    { name: "住吉東", lat: 34.6125, lng: 135.4956 },
+    { name: "沢ノ町", lat: 34.6050, lng: 135.4958 },
+    { name: "我孫子前", lat: 34.5972, lng: 135.4964 },
+    { name: "住吉大社", lat: 34.6119, lng: 135.4886 },
+    { name: "住ノ江", lat: 34.6022, lng: 135.4858 },
+    { name: "汐見橋", lat: 34.6681, lng: 135.4892 },
+    { name: "芦原町", lat: 34.6606, lng: 135.4875 },
+    { name: "木津川", lat: 34.6514, lng: 135.4847 },
+    { name: "津守", lat: 34.6422, lng: 135.4847 },
+    { name: "西天下茶屋", lat: 34.6361, lng: 135.4889 }
+  ];
+
+  // ==========================================
+  // 3. 初期化・状態変数・通知＆スリープ防止
+  // ==========================================
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  const gameRef = db.ref("ooarashi_game");
+
+  let myPlayerId = localStorage.getItem("ooarashi_pid") || ("p_" + Math.random().toString(36).substr(2, 9));
+  localStorage.setItem("ooarashi_pid", myPlayerId);
+
+  let myPlayerName = localStorage.getItem("ooarashi_name") || "";
+  let isAdmin = false;
+  let lastNotifiedPhase = "";
+  let currentGameState = null;
+  let timerInterval = null;
+  let scheduleCheckInterval = null;
+  let wakeLock = null;
+
+  function playAlertSound() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.15);
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.5);
+    } catch (e) {}
+  }
+
+  async function enableNotificationsAndAudio() {
+    playAlertSound();
+    if ("Notification" in window) {
+      const perm = await Notification.requestPermission();
+      if (perm === "granted") {
+        document.getElementById("notifBanner").classList.add("hidden");
+        triggerScreenChangeNotification("通知設定完了", "画面が切り替わるたびに通知します！");
+      } else {
+        alert("ブラウザのアドレスバー左側の設定から「通知」を許可してください。");
+      }
+    }
+    try {
+      if ("wakeLock" in navigator) {
+        wakeLock = await navigator.wakeLock.request("screen");
+      }
+    } catch (e) {}
+  }
+
+  function triggerScreenChangeNotification(title, body) {
+    playAlertSound();
+    const toast = document.getElementById("toast");
+    toast.textContent = `🔔 ${title}: ${body}`;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 5000);
+
+    if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 300]);
+
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(title, {
+          body: body,
+          tag: "ooarashi-update",
+          renotify: true
+        });
+      } catch (e) {}
+    }
+  }
+
+  // ==========================================
+  // 4. パスワード認証＆モード切替
+  // ==========================================
+  function checkSitePassword() {
+    const val = document.getElementById("sitePasswordInput").value;
+    if (val === SITE_PASSWORD) {
+      sessionStorage.setItem("site_authed", "true");
+      document.getElementById("gateScreen").classList.add("hidden");
+      initAfterGate();
+    } else {
+      alert("パスワードが違います。");
+    }
+  }
+
+  function initAfterGate() {
+    if ("Notification" in window && Notification.permission === "granted") {
+      document.getElementById("notifBanner").classList.add("hidden");
+    }
+    if (myPlayerName) {
+      document.getElementById("registerScreen").classList.add("hidden");
+      document.getElementById("gameArea").classList.remove("hidden");
+      listenGameState();
+    } else {
+      document.getElementById("registerScreen").classList.remove("hidden");
+    }
+  }
+
+  function registerPlayer() {
+    const name = document.getElementById("playerNameInput").value.trim();
+    if (!name) return alert("名前を入力してください");
+    myPlayerName = name;
+    localStorage.setItem("ooarashi_name", name);
+    
+    gameRef.child("players/" + myPlayerId).set({
+      name: myPlayerName,
+      claimedStation: null,
+      voted: null
+    });
+
+    document.getElementById("registerScreen").classList.add("hidden");
+    document.getElementById("gameArea").classList.remove("hidden");
+    listenGameState();
+  }
+
+  function toggleModeRequest() {
+    if (isAdmin) {
+      isAdmin = false;
+      document.getElementById("adminPanel").classList.add("hidden");
+      const btn = document.getElementById("modeSwitchBtn");
+      btn.textContent = "プレイヤーモード";
+      btn.classList.remove("admin");
+      triggerScreenChangeNotification("モード切替", "プレイヤーモードに戻りました");
+    } else {
+      const pw = prompt("管理者パスワードを入力してください:");
+      if (pw === ADMIN_PASSWORD) {
+        isAdmin = true;
+        document.getElementById("adminPanel").classList.remove("hidden");
+        const btn = document.getElementById("modeSwitchBtn");
+        btn.textContent = "管理者モード";
+        btn.classList.add("admin");
+        triggerScreenChangeNotification("モード切替", "管理者モードにログインしました");
+      } else if (pw !== null) {
+        alert("管理者パスワードが違います。");
+      }
+    }
+  }
+
+  // ==========================================
+  // 5. ゲーム進行ロジック（本番・予約・テストモード）
+  // ==========================================
+  function pickRandomStations(count, useTestStations = false) {
+    const sourceList = useTestStations ? TEST_STATIONS : OSAKA_STATIONS;
+    const shuffled = [...sourceList].sort(() => 0.5 - Math.random());
+    const selected = shuffled.slice(0, Math.max(1, count));
+    const stationObj = {};
+    selected.forEach((st, idx) => {
+      stationObj["st_" + idx] = {
+        name: st.name,
+        lat: st.lat,
+        lng: st.lng,
+        claimedBy: null,
+        claimedByName: null
+      };
+    });
+    return stationObj;
+  }
+
+  // 本番スタート
+  function adminStartInitialRound(isAutoFromSchedule = false, isTest = false) {
+    if (!currentGameState || !currentGameState.players) {
+      if (!isAutoFromSchedule) alert("参加者がいません");
+      return;
+    }
+    const playerIds = Object.keys(currentGameState.players);
+    if (playerIds.length < 2) {
+      if (!isAutoFromSchedule) alert("最低2人以上の参加者が必要です");
+      return;
+    }
+
+    const stationCount = playerIds.length - 1;
+    const stations = pickRandomStations(stationCount, isTest);
+    const endTime = Date.now() + 60 * 60 * 1000;
+
+    const updates = {};
+    playerIds.forEach(pid => {
+      updates[`players/${pid}/claimedStation`] = null;
+      updates[`players/${pid}/voted`] = null;
+    });
+    updates["isTestMode"] = isTest;
+    updates["phase"] = "MOVING";
+    updates["round"] = 1;
+    updates["endTime"] = endTime;
+    updates["scheduledStartTime"] = null;
+    updates["stations"] = stations;
+    updates["oniId"] = null;
+    updates["topic"] = null;
+    updates["lotteryMessage"] = "";
+
+    gameRef.update(updates);
+  }
+
+  // テストモード開始（ダミー3名追加＋テスト駅でスタート）
+  function adminStartTestMode() {
+    const players = Object.assign({}, (currentGameState && currentGameState.players) || {});
+    players[myPlayerId] = { name: myPlayerName || "あなた", claimedStation: null, voted: null };
+    players["dummy_1"] = { name: "テスト太郎(ダミー)", claimedStation: null, voted: null };
+    players["dummy_2"] = { name: "テスト花子(ダミー)", claimedStation: null, voted: null };
+    players["dummy_3"] = { name: "テスト次郎(ダミー)", claimedStation: null, voted: null };
+
+    const playerIds = Object.keys(players);
+    const stationCount = playerIds.length - 1; // 4人なので3駅表示
+    const stations = pickRandomStations(stationCount, true);
+    const endTime = Date.now() + 60 * 60 * 1000;
+
+    gameRef.set({
+      isTestMode: true,
+      phase: "MOVING",
+      round: 1,
+      endTime: endTime,
+      scheduledStartTime: null,
+      players: players,
+      stations: stations,
+      oniId: null,
+      topic: null,
+      lotteryMessage: ""
+    });
+  }
+
+  // テスト用：ダミープレイヤー1人に空き駅を1つ確保させる
+  function testSimulateDummyClaim() {
+    if (!currentGameState || currentGameState.phase !== "MOVING") return alert("駅移動フェーズ中のみ実行できます");
+    const players = currentGameState.players || {};
+    const stations = currentGameState.stations || {};
+
+    const dummyId = Object.keys(players).find(pid => pid.startsWith("dummy_") && !players[pid].claimedStation);
+    const freeStKey = Object.keys(stations).find(k => !stations[k].claimedBy);
+
+    if (!dummyId || !freeStKey) return alert("確保できるダミープレイヤーまたは空き駅がありません");
+
+    const updates = {};
+    updates[`stations/${freeStKey}/claimedBy`] = dummyId;
+    updates[`stations/${freeStKey}/claimedByName`] = players[dummyId].name;
+    updates[`players/${dummyId}/claimedStation`] = stations[freeStKey].name;
+    gameRef.update(updates);
+  }
+
+  // テスト用：タイマーを残り10秒に短縮
+  function testShortenTimer() {
+    if (!currentGameState || currentGameState.phase !== "MOVING") return alert("駅移動フェーズ中のみ実行できます");
+    gameRef.update({ endTime: Date.now() + 10 * 1000 });
+  }
+
+  // テスト用：ダミーの鬼にお題を自動入力させる
+  function testSubmitDummyTopic() {
+    if (!currentGameState || currentGameState.phase !== "TOPIC_INPUT") return;
+    const updates = {
+      phase: "VOTE",
+      topic: "【テストお題】今日スマホを触った人！"
+    };
+    Object.keys(currentGameState.players || {}).forEach(pid => {
+      updates[`players/${pid}/voted`] = null;
+    });
+    gameRef.update(updates);
+  }
+
+  // テスト用：ダミー全員にお題投票させる（最低1人は「当てはまる」にする）
+  function testSimulateDummyVotes() {
+    if (!currentGameState || currentGameState.phase !== "VOTE") return alert("お題投票フェーズ中のみ実行できます");
+    const players = currentGameState.players || {};
+    const updates = {};
+    let hasAtLeastOneTrue = false;
+
+    Object.keys(players).forEach(pid => {
+      if (pid.startsWith("dummy_") && pid !== currentGameState.oniId) {
+        const voteVal = !hasAtLeastOneTrue ? true : (Math.random() > 0.5);
+        if (voteVal) hasAtLeastOneTrue = true;
+        updates[`players/${pid}/voted`] = voteVal;
+      }
+    });
+
+    gameRef.update(updates).then(() => {
+      checkAllVotesComplete();
+    });
+  }
+
+  function adminSetSchedule() {
+    const val = document.getElementById("scheduleDateTimeInput").value;
+    if (!val) return alert("開始する日時を選択してください。");
+    const targetTime = new Date(val).getTime();
+    if (isNaN(targetTime) || targetTime <= Date.now()) {
+      return alert("現在時刻より未来の日時を指定してください。");
+    }
+    gameRef.update({
+      phase: "LOBBY",
+      isTestMode: false,
+      scheduledStartTime: targetTime
+    });
+    alert("開始予約を設定しました！");
+  }
+
+  function adminCancelSchedule() {
+    gameRef.update({ scheduledStartTime: null });
+  }
+
+  function processTimeUp() {
+    if (!currentGameState || currentGameState.phase !== "MOVING") return;
+    const players = currentGameState.players || {};
+    const unClaimedIds = Object.keys(players).filter(pid => !players[pid].claimedStation);
+
+    let chosenOniId = "";
+    let msg = "";
+
+    if (unClaimedIds.length === 0) {
+      const allIds = Object.keys(players);
+      chosenOniId = allIds[Math.floor(Math.random() * allIds.length)];
+      msg = `全員駅に到着！特別抽選の結果「${players[chosenOniId].name}」さんがお題を出します！`;
+    } else if (unClaimedIds.length === 1) {
+      chosenOniId = unClaimedIds[0];
+      msg = `時間切れ！駅に辿り着けなかった「${players[chosenOniId].name}」さんがお題を出します！`;
+    } else {
+      chosenOniId = unClaimedIds[Math.floor(Math.random() * unClaimedIds.length)];
+      const names = unClaimedIds.map(id => players[id].name).join("、");
+      msg = `未到着者（${names}）による公開抽選の結果、「${players[chosenOniId].name}」さんが当選しました！`;
+    }
+
+    gameRef.update({
+      phase: "TOPIC_INPUT",
+      oniId: chosenOniId,
+      lotteryMessage: msg
+    });
+  }
+
+  function adminForceTimeUp() {
+    processTimeUp();
+  }
+
+  function adminResetGame() {
+    if (confirm("本当に全てのデータをリセットしますか？")) {
+      gameRef.set({
+        isTestMode: false,
+        phase: "LOBBY",
+        scheduledStartTime: null,
+        players: {
+          [myPlayerId]: { name: myPlayerName, claimedStation: null, voted: null }
+        }
+      });
+    }
+  }
+
+  // ==========================================
+  // 6. プレイヤーアクション（GPS認証・お題・投票）
+  // ==========================================
+  function getDistanceMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
+  // useMockTestCoords = true の場合は指定座標 (34.797798, 135.488602) を使用
+  function verifyLocationAndClaim(useMockTestCoords = false) {
+    const statusEl = document.getElementById("gpsStatusMsg");
+
+    const evaluateCoords = (userLat, userLng) => {
+      const stations = currentGameState.stations || {};
+      let matchedKey = null;
+      let matchedStation = null;
+      let nearestDist = Infinity;
+
+      for (const [key, st] of Object.entries(stations)) {
+        const dist = Math.round(getDistanceMeters(userLat, userLng, st.lat, st.lng));
+        if (dist < nearestDist) nearestDist = dist;
+        if (!st.claimedBy && dist <= 500) {
+          matchedKey = key;
+          matchedStation = st;
+          break;
+        }
+      }
+
+      if (matchedKey) {
+        gameRef.child(`stations/${matchedKey}`).transaction((currentSt) => {
+          if (currentSt && !currentSt.claimedBy) {
+            currentSt.claimedBy = myPlayerId;
+            currentSt.claimedByName = myPlayerName;
+            return currentSt;
+          }
+          return;
+        }, (error, committed) => {
+          if (committed) {
+            gameRef.child(`players/${myPlayerId}/claimedStation`).set(matchedStation.name);
+            statusEl.style.color = "#2e7d32";
+            statusEl.textContent = `✅ 「${matchedStation.name}」の認証に成功しました！`;
+          } else {
+            statusEl.style.color = "#d32f2f";
+            statusEl.textContent = "タッチの差で他のプレイヤーに確保されました！";
+          }
+        });
+      } else {
+        statusEl.style.color = "#d32f2f";
+        statusEl.textContent = `❌ 対象駅の500m以内にいません（一番近い空き対象駅まで約 ${nearestDist}m）`;
+      }
+    };
+
+    if (useMockTestCoords) {
+      statusEl.style.color = "#7b1fa2";
+      statusEl.textContent = `🧪 テスト座標 (${TEST_CENTER.lat}, ${TEST_CENTER.lng}) で判定中…`;
+      evaluateCoords(TEST_CENTER.lat, TEST_CENTER.lng);
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      statusEl.textContent = "お使いのブラウザは位置情報に対応していません。";
+      return;
+    }
+
+    statusEl.style.color = "#1976d2";
+    statusEl.textContent = "📡 GPS位置情報を取得中…";
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => evaluateCoords(pos.coords.latitude, pos.coords.longitude),
+      () => {
+        statusEl.style.color = "#d32f2f";
+        statusEl.textContent = "位置情報の取得に失敗しました。スマホの位置情報設定を許可してください。";
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  function submitTopic() {
+    const topic = document.getElementById("topicInput").value.trim();
+    if (!topic) return alert("お題を入力してください");
+
+    const updates = {
+      phase: "VOTE",
+      topic: topic
+    };
+    Object.keys(currentGameState.players || {}).forEach(pid => {
+      updates[`players/${pid}/voted`] = null;
+    });
+    gameRef.update(updates);
+  }
+
+  function submitVote(isMatch) {
+    gameRef.child(`players/${myPlayerId}/voted`).set(isMatch).then(() => {
+      checkAllVotesComplete();
+    });
+  }
+
+  function checkAllVotesComplete() {
+    gameRef.once("value", (snap) => {
+      const state = snap.val();
+      if (!state || state.phase !== "VOTE") return;
+
+      const players = state.players || {};
+      const targetPlayerIds = Object.keys(players).filter(pid => pid !== state.oniId);
+      const allVoted = targetPlayerIds.every(pid => players[pid].voted !== null && players[pid].voted !== undefined);
+
+      if (allVoted) {
+        const matchCount = targetPlayerIds.filter(pid => players[pid].voted === true).length;
+        const nextStationCount = Math.max(1, matchCount);
+        const nextStations = pickRandomStations(nextStationCount, Boolean(state.isTestMode));
+        const nextEndTime = Date.now() + 60 * 60 * 1000;
+
+        const updates = {
+          phase: "MOVING",
+          round: (state.round || 1) + 1,
+          endTime: nextEndTime,
+          stations: nextStations,
+          oniId: null,
+          topic: null
+        };
+        Object.keys(players).forEach(pid => {
+          updates[`players/${pid}/claimedStation`] = null;
+          updates[`players/${pid}/voted`] = null;
+        });
+
+        gameRef.update(updates);
+      }
+    });
+  }
+
+  // ==========================================
+  // 7. リアルタイム画面描画＆通知監視
+  // ==========================================
+  function listenGameState() {
+    gameRef.on("value", (snapshot) => {
+      const state = snapshot.val() || { phase: "LOBBY", players: {} };
+      currentGameState = state;
+
+      if (myPlayerName && (!state.players || !state.players[myPlayerId])) {
+        gameRef.child("players/" + myPlayerId).set({
+          name: myPlayerName, claimedStation: null, voted: null
+        });
+        return;
+      }
+
+      const phaseSignature = `${state.phase}_${state.round || 0}_${state.scheduledStartTime || 0}`;
+      if (lastNotifiedPhase !== "" && lastNotifiedPhase !== phaseSignature) {
+        const phaseNames = {
+          LOBBY: state.scheduledStartTime ? "ゲーム開始日時が予約されました" : "待機画面に更新されました",
+          MOVING: `第${state.round}ラウンド開始！駅一覧が発表されました`,
+          TOPIC_INPUT: "制限時間終了！お題作成フェーズに移行しました",
+          VOTE: "新しいお題が発表されました！回答してください"
+        };
+        triggerScreenChangeNotification("画面切り替え", phaseNames[state.phase] || "状態が更新されました");
+      }
+      lastNotifiedPhase = phaseSignature;
+
+      renderUI(state);
+    });
+  }
+
+  function renderUI(state) {
+    const players = state.players || {};
+    const playerIds = Object.keys(players);
+    const isTest = Boolean(state.isTestMode);
+
+    // テストモードバナー制御
+    if (isTest) {
+      document.getElementById("testModeBanner").classList.remove("hidden");
+    } else {
+      document.getElementById("testModeBanner").classList.add("hidden");
+    }
+
+    // 管理者パネル更新
+    document.getElementById("adminPlayerCount").textContent = playerIds.length;
+    document.getElementById("adminPlayerList").innerHTML = playerIds.map(pid => {
+      const p = players[pid];
+      return `<span class="player-pill ${p.claimedStation ? 'safe' : ''}">${p.name} ${p.claimedStation ? '✅' + p.claimedStation : ''}</span>`;
+    }).join("");
+
+    if (state.scheduledStartTime) {
+      document.getElementById("cancelScheduleBtn").classList.remove("hidden");
+    } else {
+      document.getElementById("cancelScheduleBtn").classList.add("hidden");
+    }
+
+    // 各フェーズ表示リセット
+    ["phaseLobby", "phaseMoving", "phaseTopicInput", "phaseVote", "timerContainer"].forEach(id => {
+      document.getElementById(id).classList.add("hidden");
+    });
+
+    if (scheduleCheckInterval) clearInterval(scheduleCheckInterval);
+
+    if (state.phase === "LOBBY") {
+      document.getElementById("phaseLobby").classList.remove("hidden");
+      document.getElementById("lobbyPlayers").innerHTML = playerIds.map(pid =>
+        `<span class="player-pill">${players[pid].name}</span>`
+      ).join("");
+
+      const schedBox = document.getElementById("scheduleInfoBox");
+      if (state.scheduledStartTime) {
+        schedBox.classList.remove("hidden");
+        const dt = new Date(state.scheduledStartTime);
+        document.getElementById("scheduledTimeText").textContent =
+          `${dt.getMonth() + 1}月${dt.getDate()}日 ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+        
+        const updateSchedCountdown = () => {
+          const diff = state.scheduledStartTime - Date.now();
+          if (diff <= 0) {
+            clearInterval(scheduleCheckInterval);
+            document.getElementById("scheduleCountdownText").textContent = "まもなく開始します…";
+            adminStartInitialRound(true, false);
+            return;
+          }
+          const h = Math.floor(diff / 3600000);
+          const m = Math.floor((diff % 3600000) / 60000);
+          const s = Math.floor((diff % 60000) / 1000);
+          document.getElementById("scheduleCountdownText").textContent = `開始まであと ${h}時間 ${m}分 ${s}秒`;
+        };
+        updateSchedCountdown();
+        scheduleCheckInterval = setInterval(updateSchedCountdown, 1000);
+      } else {
+        schedBox.classList.add("hidden");
+      }
+    }
+
+    if (state.phase === "MOVING") {
+      document.getElementById("timerContainer").classList.remove("hidden");
+      document.getElementById("phaseMoving").classList.remove("hidden");
+      startTimerCountdown(state.endTime);
+
+      const stListEl = document.getElementById("stationList");
+      stListEl.innerHTML = "";
+      Object.values(state.stations || {}).forEach(st => {
+        const isClaimed = Boolean(st.claimedBy);
+        const div = document.createElement("div");
+        div.className = "station-card" + (isClaimed ? " claimed" : "");
+        div.innerHTML = `
+          <h3>${st.name}</h3>
+          <div class="status">${isClaimed ? `🔒 確保済 (${st.claimedByName})` : "🟢 空き（500m以内認証）"}</div>
+        `;
+        stListEl.appendChild(div);
+      });
+
+      const myData = players[myPlayerId];
+      const btn = document.getElementById("gpsCheckInBtn");
+      const mockBtn = document.getElementById("testMockGpsBtn");
+
+      if (myData && myData.claimedStation) {
+        btn.disabled = true;
+        btn.textContent = `✅ ${myData.claimedStation} を確保済み`;
+        mockBtn.classList.add("hidden");
+      } else {
+        btn.disabled = false;
+        btn.textContent = "📍 現在地で駅を認証する（誤差500m以内）";
+        if (isTest) {
+          mockBtn.classList.remove("hidden");
+        } else {
+          mockBtn.classList.add("hidden");
+        }
+      }
+    }
+
+    if (state.phase === "TOPIC_INPUT") {
+      document.getElementById("phaseTopicInput").classList.remove("hidden");
+      document.getElementById("lotteryInfoText").textContent = state.lotteryMessage || "";
+
+      if (state.oniId === myPlayerId) {
+        document.getElementById("topicFormBox").classList.remove("hidden");
+        document.getElementById("topicWaitingBox").classList.add("hidden");
+      } else {
+        document.getElementById("topicFormBox").classList.add("hidden");
+        document.getElementById("topicWaitingBox").classList.remove("hidden");
+        const oniName = players[state.oniId] ? players[state.oniId].name : "お題作成者";
+        document.getElementById("oniNameDisplay").textContent = oniName;
+
+        const autoTopicBtn = document.getElementById("testAutoTopicBtn");
+        if (isTest && state.oniId && state.oniId.startsWith("dummy_")) {
+          autoTopicBtn.classList.remove("hidden");
+        } else {
+          autoTopicBtn.classList.add("hidden");
+        }
+      }
+    }
+
+    if (state.phase === "VOTE") {
+      document.getElementById("phaseVote").classList.remove("hidden");
+      document.getElementById("currentTopicText").textContent = state.topic || "";
+
+      const myData = players[myPlayerId];
+      const isOni = (state.oniId === myPlayerId);
+      const hasVoted = myData && (myData.voted !== null && myData.voted !== undefined);
+
+      if (isOni || hasVoted) {
+        document.getElementById("voteButtonsBox").classList.add("hidden");
+        document.getElementById("voteWaitingBox").classList.remove("hidden");
+        const targetIds = playerIds.filter(pid => pid !== state.oniId);
+        const votedCount = targetIds.filter(pid => players[pid].voted !== null && players[pid].voted !== undefined).length;
+        document.getElementById("voteProgressText").textContent = `回答状況: ${votedCount} / ${targetIds.length} 人完了`;
+      } else {
+        document.getElementById("voteButtonsBox").classList.remove("hidden");
+        document.getElementById("voteWaitingBox").classList.add("hidden");
+      }
+    }
+  }
+
+  function startTimerCountdown(endTime) {
+    if (timerInterval) clearInterval(timerInterval);
+    function update() {
+      const diff = endTime - Date.now();
+      if (diff <= 0) {
+        document.getElementById("timerDisplay").textContent = "00:00";
+        clearInterval(timerInterval);
+        processTimeUp();
+        return;
+      }
+      const mins = Math.floor(diff / 60000);
+      const secs = Math.floor((diff % 60000) / 1000);
+      document.getElementById("timerDisplay").textContent =
+        `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+    update();
+    timerInterval = setInterval(update, 1000);
+  }
+
+  window.onload = () => {
+    if (sessionStorage.getItem("site_authed") === "true") {
+      document.getElementById("gateScreen").classList.add("hidden");
+      initAfterGate();
+    }
+  };
+</script>
+</body>
+</html>
