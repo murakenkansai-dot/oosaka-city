@@ -284,6 +284,16 @@
   // ==========================================
   const SITE_PASSWORD = "osaka2026";   // サイト自体に入るパスワード
   const ADMIN_PASSWORD = "admin999";   // 管理者モードに入るパスワード
+  function checkSitePassword() {
+    const val = document.getElementById("sitePasswordInput").value;
+    if (val === SITE_PASSWORD) {
+      sessionStorage.setItem("site_authed", "true");
+      document.getElementById("gateScreen").classList.add("hidden");
+      initAfterGate();
+    } else {
+      alert("パスワードが違います。");
+    }
+  }
 
 // Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
